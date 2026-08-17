@@ -11,7 +11,8 @@ from urllib.parse import parse_qs, urlparse
 
 from .io import read_jsonl
 from .pipeline import replay, run_demo, validate_recording
-from .report import build_timeline
+from .report import build_attack_heatmap, build_timeline
+from .scenario import Scenario, load_scenario
 
 
 DEFAULT_ARTIFACT_DIR = Path("artifacts/latest")
@@ -30,6 +31,16 @@ def _load_preview(path: Path, limit: int = 25) -> list[dict[str, Any]]:
     return list(read_jsonl(path))[:limit]
 
 
+def _load_run_scenario(root: Path, scenario_id: object) -> Scenario | None:
+    if not isinstance(scenario_id, str):
+        return None
+    for path in sorted((root / "scenarios").glob("*.json")):
+        scenario = load_scenario(path)
+        if scenario.id == scenario_id:
+            return scenario
+    return None
+
+
 def recording_state(root: Path, artifact_dir: Path) -> dict[str, Any]:
     raw_dir = artifact_dir / "raw"
     event_path = artifact_dir / "ocsf-events.jsonl"
@@ -39,8 +50,11 @@ def recording_state(root: Path, artifact_dir: Path) -> dict[str, Any]:
     alerts = _load_preview(alert_path)
     actions = _load_preview(raw_dir / "actions.jsonl")
     timeline: list[dict[str, Any]] = []
+    heatmap: list[dict[str, Any]] = []
     if raw_dir.exists() and event_path.exists() and alert_path.exists():
         timeline = build_timeline(raw_dir, event_path, alert_path)
+        scenario = _load_run_scenario(root, metrics.get("scenario_id"))
+        heatmap = build_attack_heatmap(raw_dir, alert_path, scenario)
 
     return {
         "root": str(root),
@@ -57,6 +71,7 @@ def recording_state(root: Path, artifact_dir: Path) -> dict[str, Any]:
         "events": events,
         "alerts": alerts,
         "timeline": timeline,
+        "attack_heatmap": heatmap,
     }
 
 
@@ -203,6 +218,7 @@ button,a.button{appearance:none;border:1px solid rgba(255,255,255,.12);backgroun
 .layout{display:grid;grid-template-columns:1.08fr .92fr;gap:16px;margin-top:16px}.panel{padding:0;animation:rise .72s var(--ease) both}.layout:nth-of-type(3) .panel{animation-delay:.58s}.layout:nth-of-type(4) .panel{animation-delay:.66s}.panel-head{display:flex;align-items:end;justify-content:space-between;gap:14px;padding:20px 20px 14px;border-bottom:1px solid rgba(255,255,255,.08)}.panel h2{margin:0;font-size:16px;letter-spacing:-.02em}.panel .hint{margin:2px 0 0;color:var(--muted);font-size:12px}.panel-body{padding:16px 20px 20px}
 .timeline{display:grid;gap:0}.item{display:grid;grid-template-columns:120px 1fr;gap:16px;position:relative;padding:14px 0;border-top:1px solid rgba(255,255,255,.07);animation:slide-in .48s var(--ease) both;animation-delay:calc(var(--i,0) * 34ms)}.item:first-child{border-top:0;padding-top:0}.time{color:var(--muted);font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace}.item-main{padding-left:18px;border-left:1px solid var(--line2);transition:transform .2s var(--ease),border-color .2s ease}.item:hover .item-main{transform:translateX(3px);border-color:currentColor}.item-main:before{content:"";position:absolute;left:127px;top:20px;width:9px;height:9px;border-radius:50%;background:currentColor;box-shadow:0 0 20px currentColor;animation:pulse 2.8s ease-in-out infinite}.pill{display:inline-block;font-size:10px;font-weight:850;letter-spacing:.12em;text-transform:uppercase;border:1px solid currentColor;border-radius:999px;padding:3px 8px;margin-bottom:7px;background:rgba(255,255,255,.035)}.action{color:var(--gold)}.telemetry{color:var(--blue)}.alert{color:var(--red)}small{color:var(--muted)}
 .table-wrap{overflow:auto;border:1px solid rgba(255,255,255,.075);border-radius:16px;background:rgba(0,0,0,.18);animation:fade-in .42s ease both}table{width:100%;border-collapse:collapse;min-width:560px}th,td{text-align:left;padding:12px 13px;border-top:1px solid rgba(255,255,255,.07);vertical-align:top}tr{transition:background .18s ease,transform .18s var(--ease)}tbody tr:hover{background:rgba(255,255,255,.045);transform:translateX(2px)}tr:first-child td{border-top:0}th{color:var(--muted);font-size:11px;font-weight:850;text-transform:uppercase;letter-spacing:.11em;background:rgba(255,255,255,.035)}td{color:#e8edf5}code{color:var(--blue)}pre{white-space:pre-wrap;overflow:auto;background:#030405;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:15px;max-height:344px;color:#d8dee9;animation:fade-in .42s ease both}
+.heatmap{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}.technique{position:relative;min-height:128px;padding:16px;border:1px solid rgba(255,255,255,.09);border-top:4px solid var(--muted);border-radius:16px;background:rgba(255,255,255,.035);transition:transform .22s var(--ease),border-color .22s ease}.technique:hover{transform:translateY(-3px)}.technique.detected{border-top-color:var(--green);background:linear-gradient(180deg,rgba(134,239,172,.11),rgba(255,255,255,.025))}.technique.missed{border-top-color:var(--red);background:linear-gradient(180deg,rgba(251,113,133,.11),rgba(255,255,255,.025))}.technique.not_exercised{opacity:.68}.technique-id{display:block;color:var(--soft);font:800 14px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace}.technique-status{display:block;margin:8px 0 4px;font-size:13px;text-transform:capitalize}.technique.detected .technique-status{color:var(--green)}.technique.missed .technique-status{color:var(--red)}
 .empty{border:1px dashed rgba(255,255,255,.16);border-radius:22px;padding:30px;color:var(--muted);text-align:center;background:rgba(255,255,255,.025);animation:fade-in .36s ease both}.hidden{display:none}
 @keyframes stage-in{from{opacity:0;transform:translateY(18px) scale(.985);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}@keyframes slide-in{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}@keyframes fade-in{from{opacity:0}to{opacity:1}}@keyframes pulse{0%,100%{opacity:.68;box-shadow:0 0 14px currentColor}50%{opacity:1;box-shadow:0 0 30px currentColor}}@keyframes grid-drift{from{background-position:0 0,0 0}to{background-position:72px 72px,72px 72px}}@keyframes sheen{0%,72%{transform:translateX(-72%);opacity:0}82%{opacity:1}100%{transform:translateX(72%);opacity:0}}@keyframes soft-breathe{0%,100%{box-shadow:0 0 0 rgba(125,211,252,0)}50%{box-shadow:0 0 26px rgba(125,211,252,.18)}}
 @media(max-width:940px){.hero,.layout{grid-template-columns:1fr}.actions{justify-content:flex-start}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:590px){main{padding:16px 10px 40px}.hero,.content{padding:20px}.grid{grid-template-columns:1fr}.item{grid-template-columns:1fr}.item-main{padding-left:14px}.item-main:before{left:0}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition:none!important}}
@@ -225,6 +241,7 @@ button,a.button{appearance:none;border:1px solid rgba(255,255,255,.12);backgroun
 <p id="status" class="status"><span>Loading current recording...</span><strong>Local only</strong></p>
 <section id="empty" class="empty hidden">No recording found yet. Click <strong>Run Demo</strong> to generate artifacts and populate the GUI.</section>
 <section class="grid" id="metrics"></section>
+<section class="panel" style="margin-top:16px"><div class="panel-head"><div><h2>Run ATT&amp;CK Technique Detection</h2><p class="hint">Planned techniques correlated with this run's actions and alert tags.</p></div></div><div class="panel-body"><div id="heatmap" class="heatmap"></div></div></section>
 <section class="layout">
 <div class="panel"><div class="panel-head"><div><h2>Detection Timeline</h2><p class="hint">Actions, telemetry, and alerts in sequence.</p></div></div><div class="panel-body"><div id="timeline" class="timeline"></div></div></div>
 <div class="panel"><div class="panel-head"><div><h2>Alerts</h2><p class="hint">Sigma detections generated from normalized events.</p></div></div><div class="panel-body"><div id="alerts"></div></div></div>
@@ -239,6 +256,7 @@ button,a.button{appearance:none;border:1px solid rgba(255,255,255,.12);backgroun
 const statusEl = document.querySelector("#status");
 const emptyEl = document.querySelector("#empty");
 const metricEl = document.querySelector("#metrics");
+const heatmapEl = document.querySelector("#heatmap");
 const timelineEl = document.querySelector("#timeline");
 const alertEl = document.querySelector("#alerts");
 const eventEl = document.querySelector("#events");
@@ -273,6 +291,8 @@ function render(state) {
     ["false_positive_count", "Benign alerts"]
   ];
   metricEl.innerHTML = metricCards.map(([key, helper]) => `<article class="card metric"><span>${escapeHtml(key.replaceAll("_", " "))}</span><strong class="${metricClass(key, metrics[key])}">${escapeHtml(metrics[key] ?? "n/a")}</strong><small>${escapeHtml(helper)}</small></article>`).join("");
+  const heatmap = state.attack_heatmap || [];
+  heatmapEl.innerHTML = heatmap.length ? heatmap.map((item) => `<article class="technique ${escapeHtml(item.status)}"><span class="technique-id">${escapeHtml(item.technique_id)}</span><strong class="technique-status">${escapeHtml(item.status.replaceAll("_", " "))}</strong><small>${escapeHtml(item.action_count)} action(s) · ${escapeHtml(item.alert_count)} alert(s)</small></article>`).join("") : '<div class="empty">Run the demo to correlate ATT&amp;CK techniques with detections.</div>';
   timelineEl.innerHTML = state.timeline.length ? state.timeline.map((item, index) => `<div class="item ${escapeHtml(item.kind)}" style="--i:${index}"><div class="time">${escapeHtml(item.time)}</div><div class="item-main"><span class="pill">${escapeHtml(item.kind)}</span><strong>${escapeHtml(item.title)}</strong><br><small>${escapeHtml(item.detail)}</small></div></div>`).join("") : '<div class="empty">Run the demo to build the action, telemetry, and alert timeline.</div>';
   alertEl.innerHTML = renderTable(state.alerts, [["Time", (row) => row.time], ["Rule", (row) => row.rule_id], ["Level", (row) => row.level], ["Title", (row) => row.title]]);
   eventEl.innerHTML = renderTable(state.events, [["Time", (row) => row.time], ["Activity", (row) => row.activity_name], ["Class", (row) => row.class_uid], ["UID", (row) => row.metadata && row.metadata.uid]]);
