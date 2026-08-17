@@ -104,7 +104,14 @@ def main() -> None:
             json.dumps(metrics, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
-        render_report(Path(args.raw_dir), events, alerts, metrics, output / "report.html")
+        render_report(
+            Path(args.raw_dir),
+            events,
+            alerts,
+            metrics,
+            output / "report.html",
+            scenario=scenario,
+        )
     else:
         metrics = replay(root, Path(args.recording), Path(args.output))
         validate_recording(Path(args.recording))

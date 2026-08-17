@@ -58,7 +58,14 @@ def run_demo(root: Path, artifact_dir: Path) -> dict[str, object]:
         json.dumps(metrics, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    render_report(raw_dir, event_path, alert_path, metrics, artifact_dir / "report.html")
+    render_report(
+        raw_dir,
+        event_path,
+        alert_path,
+        metrics,
+        artifact_dir / "report.html",
+        scenario=scenario,
+    )
     return metrics
 
 
